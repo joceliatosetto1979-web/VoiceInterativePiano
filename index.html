@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Piano Mágico: Voz e Mãos</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif;
+            background-color: #121220; color: white; display: flex; flex-direction: column;
+            align-items: center; min-height: 100vh; overflow-x: hidden;
+        }
+
+        .dashboard {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; 
+            margin: 15px; background: #1e1e38; padding: 15px; border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5); width: 90%; max-width: 600px;
+        }
+
+        .control-group { display: flex; flex-direction: column; gap: 5px; }
+
+        select, button {
+            padding: 10px; border-radius: 8px; border: none; font-size: 14px;
+            background: #2a2a4a; color: white; cursor: pointer; outline: none;
+        }
+        
+        button#start-btn { background: #ff4757; font-weight: bold; font-size: 16px; }
+        button#start-btn:active { background: #ff6b81; transform: scale(0.98); }
+        button.active-btn { background: #2ed573 !important; }
+
+        .video-container {
+            position: relative; width: 90%; max-width: 480px; aspect-ratio: 4/3;
+            border: 3px solid #2a2a4a; border-radius: 12px; overflow: hidden;
+            background: #000; box-shadow: 0 5px 20px rgba(0,0,0,0.4);
+        }
+
+        video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+
+        #alert-box {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(255, 71, 87, 0.95); color: white; padding: 15px 30px;
+            font-size: 22px; font-weight: bold; border-radius: 8px; text-align: center;
+            display: none; z-index: 100; text-transform: uppercase; letter-spacing: 2px;
+        }
+
+        .info-panel {
+            display: flex; gap: 20px; margin: 15px 0; font-size: 18px; 
+            background: #1e1e38; padding: 10px 20px; border-radius: 30px;
+        }
+        .highlight { color: #2ed573; font-weight: bold; }
+        .highlight-note { color: #ff4757; font-weight: bold; font-size: 22px; }
+
+        /* Teclado de Piano Otimizado */
+        #piano {
+            display: flex; position: relative; margin-bottom: 30px;
+            background: #222; padding: 15px; border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.7); overflow-x: auto; max-width: 95vw;
+        }
+
+        .key {
+            width: 45px; height: 180px; background: #fff; border: 1px solid #ccc;
+            border-radius: 0 0 6px 6px; display: flex; align-items: flex-end; 
+            justify-content: center; padding-bottom: 15px; color: #333; font-weight: bold; 
+            margin: 0 1px; transition: background 0.15s ease; flex-shrink: 0;
+        }
+
+        .key.black {
+            width: 30px; height: 110px; background: #111; color: #fff;
+            position: absolute; z-index: 2; border-radius: 0 0 5px 5px;
+            border: none; padding-bottom: 10px; font-size: 12px;
+        }
+
+        .key.active-white { background: #ff4757 !important; color: white; }
+        .key.active-black { background: #ff6b81 !important; }
+
+        /* Posições das teclas pretas */
+        .bk-1 { left: 47px; }  .bk-2 { left: 94px; }
+        .bk-3 { left: 188px; } .bk-4 { left: 235px; } .bk-5 { left: 282px; }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard">
+        <button id="start-btn">1. Conceder Permissões e Iniciar</button>
+        
+        <div class="control-group">
+            <label>Idioma da Voz:</label>
+            <select id="lang-select">
+                <option value="pt-BR">Português (Brasil)</option>
+                <option value="en-US">English (US)</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>Formato Falado:</label>
+            <select id="mode-select">
+                <option value="notas">Notas (Dó, Ré, Mi...)</option>
+                <option value="cifras">Cifras (C, D, E...)</option>
+                <option value="numeros">Números (1, 2, 3...)</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="info-panel">
+        <div>Oitava: <span id="octave-display" class="highlight">C2-B3</span></div>
+        <div>Nota Escutada: <span id="note-display" class="highlight-note">-</span></div>
+    </div>
+
+    <div class="video-container">
+        <video id="webcam" autoplay playsinline></video>
+        <canvas id="output_canvas"></canvas>
+        <div id="alert-box">Nota Inválida!</div>
+    </div>
+
+    <div id="piano">
+        <div class="key white" id="key-0">C</div>
+        <div class="key black bk-1" id="key-1">C#</div>
+        <div class="key white" id="key-2">D</div>
+        <div class="key black bk-2" id="key-3">D#</div>
+        <div class="key white" id="key-4">E</div>
+        <div class="key white" id="key-5">F</div>
+        <div class="key black bk-3" id="key-6">F#</div>
+        <div class="key white" id="key-7">G</div>
+        <div class="key black bk-4" id="key-8">G#</div>
+        <div class="key white" id="key-9">A</div>
+        <div class="key black bk-5" id="key-10">A#</div>
+        <div class="key white" id="key-11">B</div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+  </html>
+              
